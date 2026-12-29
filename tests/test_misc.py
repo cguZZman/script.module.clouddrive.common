@@ -1,5 +1,7 @@
+import re
 import unittest
 from unittest import mock
+from urllib.parse import quote
 
 import kodistubs
 from clouddrive.common.redaction import hide_login, redact
@@ -31,6 +33,22 @@ class RedactionTest(unittest.TestCase):
                 ('videodb://?path=multipath%3a%2f%2fsmb%253a%252f%252fuser%253as3cret%2540nas%252fa%252f',
                  'videodb://?path=multipath%3a%2f%2fsmb%253a%252f%252f*removed*%2540nas%252fa%252f')):
             self.assertEqual(redact(text), expected)
+
+    def test_encoded_logins_with_special_characters_are_removed(self):
+        def encode(text, times):
+            for _ in range(times):
+                text = quote(text, safe='')
+            return text
+
+        for password in ('SEC/RET', 'SEC@RET', 'S@EC/RET', 'S/EC@RET', 'S:E/C@R/ET', '/SECRET', 'SECRET@', 'SE%C/RET', 'SE&C RET/'):
+            path = 'smb://USER:%s@nas/Videos/' % quote(password, safe='')
+            for times in range(4):
+                for text in (encode(path, times), re.sub('%[0-9A-F]{2}', lambda m: m.group().lower(), encode(path, times))):
+                    text = 'multipath://' + text + '/' + encode('nfs://nas2/me@home/', max(times, 1)) + '/'
+                    login = text.index('USER')
+                    expected = text[:login] + '*removed*' + text[text.index('nas') - len(encode('@', times)):]
+                    self.assertEqual(redact(text).lower(), expected.lower())
+                    self.assertNotIn('USER', hide_login(text))
 
     def test_other_addresses_stay(self):
         for text in ('smb://nas/Videos/me@home/', 'https://www.googleapis.com/drive/v3/files?q=a%40b', 'smb%3a%2f%2fnas%2fme%40home%2f'):
