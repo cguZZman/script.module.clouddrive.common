@@ -287,18 +287,19 @@ class Source(BaseHandler):
         return DownloadServiceUtil.build_download_url(driveid, item_driveid, item['id'], urllib.parse.quote(Utils.str(item['name'])), self._addonid)
     
     def get_subtitles(self, driveid, path):
-        item = self.get_item(driveid, path) 
         key = '%s%s-subtitles' % (driveid, path,)
         Logger.debug('Testing subtitles from cache: %s' % key)
         subtitles = self._items_cache.get(key)
-        if not subtitles:
+        # An empty list is a hit. Older versions cached the video dict here.
+        if not isinstance(subtitles, list):
+            item = self.get_item(driveid, path)
             provider = self._get_provider()
             provider.configure(self._account_manager, driveid)
             self.is_path_possible(driveid, path)
             item_driveid = Utils.default(Utils.get_safe_value(item, 'drive_id'), driveid)
             subtitles = provider.get_subtitles(item['parent'], item['name'], item_driveid)
             Logger.debug('Saving subtitles in cache: %s' % key)
-            self._items_cache.set(key, item)
+            self._items_cache.set(key, subtitles)
         return subtitles
     
     def handle_resource_request(self, data):
