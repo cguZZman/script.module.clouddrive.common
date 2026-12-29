@@ -2,6 +2,7 @@ import unittest
 from unittest import mock
 
 import kodistubs  # noqa: F401
+from clouddrive.common.service.player import KodiPlayer
 from clouddrive.common.service.source import Source
 from clouddrive.common.ui.utils import KodiUtils
 
@@ -28,3 +29,64 @@ class SourceRedirectTest(unittest.TestCase):
 
     def test_folders_redirect_to_their_listing(self):
         self.assertEqual(self.source({'id': 'd', 'name': 'Movies', 'folder': {}}).get_download_url('me', '/Movies'), '/source/Google%20Drive/me/Movies/My%20Movie.mkv/')
+
+
+class SourceSubtitlesTest(unittest.TestCase):
+    class Provider(object):
+        def __init__(self, subtitles):
+            self.subtitles = subtitles
+            self.calls = []
+
+        def configure(self, account_manager, driveid):
+            pass
+
+        def get_subtitles(self, parent, name, item_driveid=None):
+            self.calls.append((parent, name, item_driveid))
+            return self.subtitles
+
+    class MemoryCache(dict):
+        set = dict.__setitem__
+
+    def source(self, provider):
+        s = Source.__new__(Source)
+        s._account_manager = None
+        s._items_cache = self.MemoryCache()
+        s._get_provider = lambda: provider
+        s.get_item = lambda driveid, path: {'id': 'v', 'name': 'Movie.mkv', 'parent': 'folder'}
+        s.is_path_possible = lambda driveid, path: True
+        return s
+
+    def test_the_subtitles_are_cached_not_the_video(self):
+        for subtitles in ([{'id': 's1', 'name': 'Movie.en.srt'}], []):
+            provider = self.Provider(subtitles)
+            s = self.source(provider)
+            self.assertEqual(s.get_subtitles('me', '/Movie.mkv'), subtitles)
+            self.assertEqual(s.get_subtitles('me', '/Movie.mkv'), subtitles)
+            self.assertEqual(provider.calls, [('folder', 'Movie.mkv', 'me')])
+
+
+class PlayerSubtitlesTest(unittest.TestCase):
+    def requested_url(self, playing_file):
+        requested = []
+
+        class FakeRequest(object):
+            def __init__(self, url, data):
+                requested.append(url)
+
+            def request_json(self):
+                return {'driveid': 'me', 'subtitles': []}
+
+        player = KodiPlayer.__new__(KodiPlayer)
+        player.getPlayingFile = lambda: playing_file
+        with mock.patch('clouddrive.common.remote.request.Request', FakeRequest):
+            player.get_subtitles()
+        return requested[0]
+
+    def test_unencoded_names_are_encoded(self):
+        # Kodi gives the URL as it was saved in the source: "\u00c1d\u00e1m" failed as not ASCII.
+        self.assertEqual(self.requested_url('http://localhost:8587/source/Google%20Drive/\u00c1d\u00e1m/A%20Movie%20%E2%80%A2.mkv'),
+                         'http://localhost:8587/source/Google%20Drive/%C3%81d%C3%A1m/A%20Movie%20%E2%80%A2.mkv?subtitles')
+
+    def test_encoded_names_stay_the_same(self):
+        url = 'http://localhost:8587/source/Google%20Drive/me/100%25%20%5Bx%5D%20%28a%2Fb%29%20%23%3F.mkv'
+        self.assertEqual(self.requested_url(url), url + '?subtitles')

@@ -18,7 +18,7 @@
 #-------------------------------------------------------------------------------
 import re
 import threading
-import urllib
+import urllib.parse
 
 from clouddrive.common.ui.logger import Logger
 from clouddrive.common.ui.utils import KodiUtils
@@ -93,7 +93,10 @@ class KodiPlayer(KodiUtils.kodi_player_class()):
         try:
             from clouddrive.common.remote.request import Request
             from clouddrive.common.service.download import DownloadServiceUtil
-            response = Request(self.getPlayingFile()+'?subtitles', None).request_json()
+            # Kodi gives the URL as it was saved in the source, maybe with unencoded names. What is already encoded stays.
+            url = urllib.parse.urlsplit(self.getPlayingFile())
+            url = urllib.parse.urlunsplit((url.scheme, url.netloc, urllib.parse.quote(url.path, safe='/%'), 'subtitles', ''))
+            response = Request(url, None).request_json()
             if response and 'driveid' in response and 'subtitles' in response:
                 driveid = response['driveid']
                 subtitles = response['subtitles']
