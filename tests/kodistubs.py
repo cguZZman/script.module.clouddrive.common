@@ -7,8 +7,9 @@ from unittest import mock
 
 for name in ('xbmc', 'xbmcaddon', 'xbmcgui', 'xbmcplugin', 'xbmcvfs', 'pyqrcode'):
     sys.modules.setdefault(name, mock.MagicMock())
-# A real class: the player service extends it.
+# Real classes: the player service and the dialogs extend them.
 sys.modules['xbmc'].Player = type('Player', (object,), {})
+sys.modules['xbmcgui'].WindowXMLDialog = type('WindowXMLDialog', (object,), {})
 try:
     import dateutil  # noqa: F401  (installed in CI; Kodi ships it)
 except ImportError:

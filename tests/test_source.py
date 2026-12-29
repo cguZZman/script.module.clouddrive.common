@@ -82,6 +82,19 @@ class PlayerSubtitlesTest(unittest.TestCase):
             player.get_subtitles()
         return requested[0]
 
+    def test_only_the_files_of_the_source_are_logged(self):
+        # The files of other add-ons can carry their own tokens.
+        import re
+        player = KodiPlayer.__new__(KodiPlayer)
+        player.set_source_url_matcher(re.compile('http.*:8587/source/Google%20Drive/.*'))
+        player.isPlaying = lambda: True
+        for playing_file, logged in (('https://other/video?api_key=s3cret', False), ('http://localhost:8587/source/Google%20Drive/me/a.mkv', True)):
+            player.getPlayingFile = lambda: playing_file
+            with mock.patch('clouddrive.common.service.player.Logger') as logger, \
+                    mock.patch.object(KodiUtils, 'get_addon_setting', staticmethod(lambda *args: 'false')):
+                player.onPlayBackStarted()
+            self.assertEqual(logger.debug.called, logged)
+
     def test_unencoded_names_are_encoded(self):
         # Kodi gives the URL as it was saved in the source: "\u00c1d\u00e1m" failed as not ASCII.
         self.assertEqual(self.requested_url('http://localhost:8587/source/Google%20Drive/\u00c1d\u00e1m/A%20Movie%20%E2%80%A2.mkv'),

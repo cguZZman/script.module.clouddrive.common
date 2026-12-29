@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 import kodistubs
-from clouddrive.common.redaction import redact
+from clouddrive.common.redaction import hide_login, redact
 from clouddrive.common.remote.request import Request
 from clouddrive.common.ui.addon import CloudDriveAddon
 from clouddrive.common.utils import Utils
@@ -19,6 +19,26 @@ class RedactionTest(unittest.TestCase):
         text = redact('token=1%2F%2Fsecret-refresh&page_token=next')
         self.assertNotIn('secret-refresh', text)
         self.assertIn('page_token=next', text)
+
+
+    def test_logins_in_network_paths_are_removed(self):
+        for text, expected in (
+                ('creating folder: smb://user:s3cret@nas/Videos/', 'creating folder: smb://*removed*@nas/Videos/'),
+                ("{'destination_folder': 'sftp://user:p%40ss@nas:22/v/', 'name': 'a@b'}", "{'destination_folder': 'sftp://*removed*@nas:22/v/', 'name': 'a@b'}"),
+                ('dav://user:s3@cret@nas/v/', 'dav://*removed*@nas/v/'),
+                ('multipath://smb%3a%2f%2fuser%3as3cret%40nas%2fa%2f/smb%3A%2F%2Fuser%3As3cret%40nas%2Fb%2F/',
+                 'multipath://smb%3a%2f%2f*removed*%40nas%2fa%2f/smb%3A%2F%2F*removed*%40nas%2Fb%2F/'),
+                ('videodb://?path=multipath%3a%2f%2fsmb%253a%252f%252fuser%253as3cret%2540nas%252fa%252f',
+                 'videodb://?path=multipath%3a%2f%2fsmb%253a%252f%252f*removed*%2540nas%252fa%252f')):
+            self.assertEqual(redact(text), expected)
+
+    def test_other_addresses_stay(self):
+        for text in ('smb://nas/Videos/me@home/', 'https://www.googleapis.com/drive/v3/files?q=a%40b', 'smb%3a%2f%2fnas%2fme%40home%2f'):
+            self.assertEqual(redact(text), text)
+
+    def test_paths_on_screen_have_no_login(self):
+        self.assertEqual(hide_login('smb://user:s3cret@nas/Videos/'), 'smb://nas/Videos/')
+        self.assertEqual(hide_login('C:\\Videos\\me@home\\'), 'C:\\Videos\\me@home\\')
 
 
 class RequestTimeoutTest(unittest.TestCase):

@@ -66,8 +66,11 @@ class KodiPlayer(KodiUtils.kodi_player_class()):
 
     def onPlayBackStarted(self):
         if self.isPlaying():
-            Logger.debug('playback started: %s' % self.getPlayingFile())
-            if self.isPlaying() and KodiUtils.get_addon_setting('set_subtitle') == 'true' and self.source_url_matcher.match(self.getPlayingFile()):
+            playing_file = self.getPlayingFile()
+            # Only this add-on's files are logged: others can carry the tokens of other add-ons.
+            if self.source_url_matcher.match(playing_file):
+                Logger.debug('playback started: %s' % playing_file)
+                if KodiUtils.get_addon_setting('set_subtitle') == 'true':
                     t = threading.Thread(target=self.get_subtitles, name='%s-getsubtitles' % threading.current_thread().name, daemon=True)
                     t.start()
 
